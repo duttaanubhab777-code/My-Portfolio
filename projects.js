@@ -191,7 +191,7 @@ const PROJECTS = [
             "PWA",
             "REST API"
         ],
-        demo: "https://email-sender-wy5o.onrender.com",
+        demo: "https://email-sender-vercel-receiver-ia14.vercel.app",
         code: "https://github.com/duttaanubhab777-code/Email-Sender/tree/main"
     },
     {
