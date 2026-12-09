@@ -2582,3 +2582,344 @@ footer::before { animation: gradientMove 6s linear infinite; opacity: 0.8; }
     .aurora-ring { animation-duration: 12s; }
 }
 @media (hover: none) { .tech-stack span:hover { transform: none; } }
+
+
+/* ============================================================
+   v4 — Motion pack (Desktop + Mobile)
+   নিয়ম: শুধু transform / translate / scale / opacity (GPU) — layout বা
+   ভারী repaint নেই। এই অংশ সবার শেষে, তাই আগের rule গুলো override করে।
+   স্ক্রিনের বাইরের অ্যানিমেশন .anim-gate দিয়ে থেমে থাকে; ফোন ধীর হলে
+   script.js নিজে html এ .low-fx বসিয়ে ভারী effect গুলো বন্ধ করে দেয়।
+   ============================================================ */
+:root { --c-navy: #1b2144; --c-rust: #a22d1c; }
+
+/* ---------- ১) Preloader: দুই পাল্লার পর্দা খুলে যাওয়া ---------- */
+#preloader { background: transparent; transition: visibility 0s linear 1s; }
+#preloader.done { opacity: 1; visibility: hidden; pointer-events: none; }
+#preloader::before,
+#preloader::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 50.5%;
+    z-index: -1;
+    background: radial-gradient(60% 90% at 50% 100%, rgba(255, 122, 61, 0.14), transparent 70%), var(--bg);
+    transition: transform 0.85s cubic-bezier(0.77, 0, 0.18, 1) 0.15s;
+}
+#preloader::before { top: 0; }
+#preloader::after { bottom: 0; background: radial-gradient(60% 90% at 50% 0%, rgba(124, 140, 255, 0.12), transparent 70%), var(--bg); }
+#preloader.done::before { transform: translateY(-101%); }
+#preloader.done::after { transform: translateY(101%); }
+#preloader > * { transition: opacity 0.3s ease, scale 0.35s ease; }
+#preloader.done > * { opacity: 0; scale: 0.85; }
+
+/* ---------- ২) Hero: লোড শেষে পরপর ঢোকা (choreography) ---------- */
+@keyframes heroUp { from { opacity: 0; transform: translateY(38px) scale(0.97); } }
+.js:not(.ready) .hero-stagger > *,
+.js:not(.ready) .hero-stage { visibility: hidden; }
+.js.ready .hero-stagger > * {
+    animation: heroUp 0.95s cubic-bezier(0.2, 0.85, 0.25, 1) backwards;
+    animation-delay: calc(var(--k, 0) * 0.12s + 0.05s);
+}
+.hero-stagger > :nth-child(1) { --k: 0; }
+.hero-stagger > :nth-child(2) { --k: 1; }
+.hero-stagger > :nth-child(3) { --k: 2; }
+.hero-stagger > :nth-child(4) { --k: 3; }
+.hero-stagger > :nth-child(5) { --k: 4; }
+
+/* ছবির অংশগুলো transition দিয়ে ঢোকে (আগের animation গুলোর সাথে সংঘর্ষ নেই) */
+.hero-disc { transition: translate 0.25s ease-out, scale 1.1s cubic-bezier(0.2, 0.9, 0.25, 1.15) 0.1s, opacity 0.8s ease 0.1s; }
+.aurora-ring { transition: scale 1.2s cubic-bezier(0.2, 0.9, 0.25, 1) 0.25s, opacity 0.9s ease 0.25s; }
+.orbit-ring { transition: scale 1.3s cubic-bezier(0.2, 0.9, 0.25, 1) 0.4s, opacity 1s ease 0.4s; }
+.hero-photo { transition: translate 0.25s ease-out, scale 1.1s cubic-bezier(0.2, 0.9, 0.25, 1) 0.3s, opacity 0.9s ease 0.3s; }
+.tech-orbit { transition: scale 1.3s cubic-bezier(0.25, 1.1, 0.3, 1) 0.7s; }
+.hero-chip { transition: scale 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) 1.05s, opacity 0.5s ease 1.05s; }
+.chip-b { transition-delay: 1.25s; }
+.sparkles { transition: opacity 1s ease 1.2s; }
+.js:not(.ready) .hero-disc { scale: 0.45; opacity: 0; }
+.js:not(.ready) .aurora-ring { scale: 0.5; opacity: 0; }
+.js:not(.ready) .orbit-ring { scale: 0.6; opacity: 0; }
+.js:not(.ready) .hero-photo { scale: 0.9; opacity: 0; }
+.js:not(.ready) .tech-orbit { scale: 0; }
+.js:not(.ready) .hero-chip { scale: 0.3; opacity: 0; }
+.js:not(.ready) .sparkles { opacity: 0; }
+
+/* টাইপ হওয়া লাইন */
+.hero-type {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35em;
+    margin: -4px 0 18px;
+    min-height: 1.7em;
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--text);
+}
+.hero-type .ht-label { color: var(--text-dim); font-weight: 500; }
+.hero-type b {
+    font-weight: 800;
+    background: var(--grad-main);
+    background-size: 300%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: gradientMove 6s ease infinite;
+}
+.hero-type .caret {
+    align-self: center;
+    width: 2px;
+    height: 1.15em;
+    background: var(--c-orange);
+    box-shadow: 0 0 8px var(--c-orange);
+    animation: caret 1s steps(2) infinite;
+}
+
+/* ---------- ৩) Section title: ফোকাসে আসা (letter-spacing সংকুচিত + উঠে আসা) + আন্ডারলাইন আঁকা ----------
+   (clip-path ব্যবহার করা হয়নি: IntersectionObserver clip-path কাটা element কে "অদৃশ্য" ধরে আর reveal আটকে যায়) */
+.js .section-title.reveal-up {
+    opacity: 0;
+    transform: translateY(26px) scale(0.94);
+    letter-spacing: 0.16em;
+    transition:
+        opacity 0.9s ease var(--delay, 0s),
+        transform 1s cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay, 0s),
+        letter-spacing 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay, 0s);
+}
+.js .section-title.reveal-up.visible { opacity: 1; transform: none; letter-spacing: 0em; }
+.js .section-title::after {
+    scale: 0 1;
+    transition: scale 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--delay, 0s) + 0.55s);
+}
+.js .section-title.visible::after { scale: 1 1; }
+
+/* ---------- ৪) About: লেখাগুলো একটার পর একটা ---------- */
+.js .about-text > * { opacity: 0; translate: 0 22px; transition: opacity 0.8s ease, translate 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.js .about-text.visible > * { opacity: 1; translate: 0 0; }
+.js .about-text.visible > :nth-child(1) { transition-delay: 0.15s; }
+.js .about-text.visible > :nth-child(2) { transition-delay: 0.3s; }
+.js .about-text.visible > :nth-child(3) { transition-delay: 0.45s; }
+.js .about-text.visible > :nth-child(4) { transition-delay: 0.6s; }
+
+/* ঘুরন্ত আলোর বর্ডার: .code-card ও .fs-flow (transform-only, তাই ফোনেও হালকা) */
+.code-card, .fs-flow { position: relative; isolation: isolate; }
+.code-card::before, .fs-flow::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 150%;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    z-index: -2;
+    pointer-events: none;
+    background: conic-gradient(from 0deg, transparent 0 62%, var(--c-coral) 74%, var(--c-amber) 86%, var(--c-orange) 93%, transparent 100%);
+    animation: spin 6s linear infinite;
+}
+.code-card::after, .fs-flow::after {
+    content: "";
+    position: absolute;
+    inset: 1.5px;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 14.5px;
+}
+.code-card::after { background: linear-gradient(180deg, #161c46, var(--surface)); }
+.fs-flow { overflow: hidden; }
+.fs-flow::after { border-radius: 20.5px; background: linear-gradient(135deg, #1d1a3c, #131840 45%, #171d4a); }
+
+/* ---------- ৫) Skill / Stat: কার্সর স্পটলাইট + আইকন ---------- */
+.skill-card, .stat { --mx: -999px; --my: -999px; }
+.skill-card {
+    background:
+        radial-gradient(240px circle at var(--mx) var(--my), rgba(255, 179, 71, 0.15), transparent 70%),
+        linear-gradient(160deg, rgba(255, 122, 61, 0.07), var(--surface) 46%, rgba(124, 140, 255, 0.07));
+}
+.stat {
+    background:
+        radial-gradient(200px circle at var(--mx) var(--my), rgba(255, 179, 71, 0.16), transparent 70%),
+        linear-gradient(160deg, rgba(255, 122, 61, 0.1), var(--surface) 60%);
+}
+.skill-card:hover .icon { animation-duration: 1.4s; }
+
+/* ---------- ৬) Project card: ফোন ছবি আর ট্যাগগুলো ঢোকা ---------- */
+@keyframes phoneIn { from { opacity: 0; translate: 0 48px; rotate: -4deg; scale: 0.9; } }
+@keyframes chipIn { from { opacity: 0; translate: 0 12px; scale: 0.8; } }
+.js .project-card:not(.visible) .phone,
+.js .project-card:not(.visible) .tech-stack span { opacity: 0; }
+.js .project-card.visible .phone { animation: phoneIn 1s cubic-bezier(0.2, 0.9, 0.25, 1) 0.2s backwards; }
+.js .project-card.featured.visible .phone { animation: phoneIn 1s cubic-bezier(0.2, 0.9, 0.25, 1) 0.2s backwards, float 5.5s ease-in-out infinite; }
+.js .project-card.visible .tech-stack span {
+    animation: chipIn 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+    animation-delay: calc(var(--k, 0) * 55ms + 0.4s);
+}
+.tech-stack span:nth-child(1) { --k: 0; } .tech-stack span:nth-child(2) { --k: 1; }
+.tech-stack span:nth-child(3) { --k: 2; } .tech-stack span:nth-child(4) { --k: 3; }
+.tech-stack span:nth-child(5) { --k: 4; } .tech-stack span:nth-child(6) { --k: 5; }
+.tech-stack span:nth-child(7) { --k: 6; } .tech-stack span:nth-child(8) { --k: 7; }
+.tech-stack span:nth-child(9) { --k: 8; } .tech-stack span:nth-child(10) { --k: 9; }
+.tech-stack span:nth-child(n + 11) { --k: 10; }
+
+/* ---------- ৭) Nav: লুকানো/দেখানো + চলন্ত underline ---------- */
+#nav { transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s ease; }
+#nav.nav-hide { transform: translateY(-105%); }
+#nav.nav-solid { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38); }
+.nav-pill {
+    position: absolute;
+    left: 0;
+    bottom: -9px;
+    width: 1px;
+    height: 3px;
+    background: var(--grad-main);
+    background-size: 300%;
+    box-shadow: 0 0 10px rgba(255, 122, 61, 0.75);
+    transform-origin: 0 50%;
+    transition: transform 0.5s cubic-bezier(0.65, 0, 0.25, 1);
+    pointer-events: none;
+    animation: gradientMove 5s linear infinite;
+}
+@media (min-width: 769px) {
+    #navLinks { position: relative; }
+    .has-pill #nav a::after { display: none; }
+}
+@media (max-width: 768px) { .nav-pill { display: none; } }
+
+/* ---------- ৮) Cursor: dot + ring + লেজ (শুধু মাউসে) ---------- */
+.cur-dot, .cur-ring, .cur-trail i { position: fixed; left: 0; top: 0; pointer-events: none; border-radius: 50%; opacity: 0; will-change: translate; }
+.cur-dot { z-index: 4001; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--c-amber); box-shadow: 0 0 12px var(--c-orange); }
+.cur-ring {
+    z-index: 4000;
+    width: 38px;
+    height: 38px;
+    margin: -19px 0 0 -19px;
+    border: 1.5px solid rgba(255, 179, 71, 0.65);
+    transition: scale 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.3), opacity 0.3s ease, background 0.3s ease, border-color 0.3s ease;
+}
+.cur-ring.hot { scale: 1.7; background: rgba(255, 122, 61, 0.14); border-color: var(--c-orange); }
+.cur-ring.card { scale: 1.3; border-color: rgba(124, 140, 255, 0.7); }
+.cur-ring.down { scale: 0.7; }
+.cur-trail i { z-index: 3999; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: linear-gradient(135deg, var(--c-amber), var(--c-coral)); }
+.cur-trail i:nth-child(1) { --o: 0.5; scale: 1; } .cur-trail i:nth-child(2) { --o: 0.42; scale: 0.9; }
+.cur-trail i:nth-child(3) { --o: 0.34; scale: 0.8; } .cur-trail i:nth-child(4) { --o: 0.26; scale: 0.65; }
+.cur-trail i:nth-child(5) { --o: 0.18; scale: 0.5; } .cur-trail i:nth-child(6) { --o: 0.1; scale: 0.4; }
+.cursor-on .cur-dot { opacity: 1; }
+.cursor-on .cur-ring { opacity: 1; }
+.cursor-on .cur-trail i { opacity: var(--o); }
+@media (hover: none) { .cur-dot, .cur-ring, .cur-trail { display: none; } }
+
+/* ---------- ৯) ভাসমান কোড চিহ্ন (ব্যাকগ্রাউন্ড) ---------- */
+.float-syms { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; }
+.float-syms span {
+    position: absolute;
+    left: var(--x);
+    bottom: -40px;
+    font: 700 var(--fs) / 1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--c);
+    opacity: 0;
+    animation: symRise var(--d) linear var(--dl) infinite;
+    will-change: transform, opacity;
+}
+@keyframes symRise {
+    0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+    10%, 88% { opacity: var(--o); }
+    100% { transform: translate3d(var(--sx), -118vh, 0) rotate(var(--r)); opacity: 0; }
+}
+
+/* ---------- ১০) ডান পাশের section dots (বড় স্ক্রিনে) ---------- */
+.side-dots { position: fixed; right: 14px; top: 50%; translate: 0 -50%; z-index: 450; display: flex; flex-direction: column; gap: 6px; }
+.side-dots a {
+    position: relative;
+    box-sizing: content-box;
+    width: 9px;
+    height: 9px;
+    border: 7px solid transparent;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.24);
+    background-clip: padding-box;
+    transition: scale 0.3s cubic-bezier(0.2, 1.4, 0.4, 1), background-color 0.3s ease, box-shadow 0.3s ease;
+}
+.side-dots a::after {
+    content: attr(data-label);
+    position: absolute;
+    right: 24px;
+    top: 50%;
+    translate: 10px -50%;
+    padding: 5px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text);
+    background: rgba(18, 23, 58, 0.95);
+    border: 1px solid rgba(255, 179, 71, 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, translate 0.25s ease;
+}
+.side-dots a:hover::after { opacity: 1; translate: 0 -50%; }
+.side-dots a:hover { scale: 1.3; }
+.side-dots a.active { background-color: var(--c-orange); scale: 1.55; box-shadow: 0 0 12px var(--c-orange); }
+@media (max-width: 1100px) { .side-dots { display: none; } }
+
+/* ---------- ১১) Back-to-top: স্ক্রল progress রিং ---------- */
+#backToTop::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: conic-gradient(var(--c-orange) calc(var(--p, 0) * 1%), rgba(255, 255, 255, 0.1) 0);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+}
+
+/* ---------- ১২) Footer social আইকন: একে একে পপ ---------- */
+@keyframes popIcon { from { opacity: 0; scale: 0.3; rotate: -40deg; } }
+.js .social-links:not(.visible) a { opacity: 0; }
+.js .social-links.visible a { animation: popIcon 0.65s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; animation-delay: calc(var(--k, 0) * 80ms + 0.2s); }
+.social-links a:nth-child(1) { --k: 0; } .social-links a:nth-child(2) { --k: 1; } .social-links a:nth-child(3) { --k: 2; }
+.social-links a:nth-child(4) { --k: 3; } .social-links a:nth-child(5) { --k: 4; } .social-links a:nth-child(n + 6) { --k: 5; }
+
+/* ---------- ১৩) অন্য পেজে যাওয়ার সময় পর্দা ---------- */
+.page-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 5000;
+    translate: 0 100%;
+    background: linear-gradient(135deg, var(--c-navy), #0a0d22 45%, var(--c-rust));
+    transition: translate 0.5s cubic-bezier(0.7, 0, 0.2, 1);
+    pointer-events: none;
+}
+.page-veil.on { translate: 0 0; pointer-events: auto; }
+
+/* ---------- ১৪) ফোন: ট্যাপ করলে চাপ খাওয়ার অনুভূতি ---------- */
+@media (hover: none) {
+    .btn, .btn-outline, .more-btn, .project-links a, .social-links a, .stat, .skill-card { transition: transform 0.18s ease, box-shadow 0.3s ease; }
+    .btn:active, .btn-outline:active, .more-btn:active, .project-links a:active { transform: scale(0.95); }
+    .social-links a:active { transform: scale(0.85) rotate(-8deg); }
+    .stat:active, .skill-card:active { transform: scale(0.97); }
+    .hero-type { font-size: 16px; }
+}
+@media (max-width: 768px) {
+    .hero-type { font-size: 16px; margin-bottom: 14px; justify-content: center; }
+    .code-card::before, .fs-flow::before { animation-duration: 8s; }
+}
+
+/* ---------- ১৫) Low-FX: ফোন ধীর হলে ভারী জিনিস বন্ধ (script.js বসায়) ---------- */
+.low-fx .float-syms,
+.low-fx .cur-trail,
+.low-fx .sparkles,
+.low-fx .side-dots { display: none; }
+.low-fx body::before { animation: none; }
+.low-fx .code-card::before, .low-fx .fs-flow::before { animation: none; opacity: 0.55; }
+.low-fx .aurora-ring { animation-duration: 28s; }
+.low-fx .marquee { transform: none !important; }
+
+/* স্ক্রল চলাকালীন শোভাবর্ধক animation বিরতি (script.js .is-scrolling বসায়) */
+.is-scrolling .float-syms span,
+.is-scrolling .code-card::before,
+.is-scrolling .fs-flow::before,
+.is-scrolling .nav-pill,
+.is-scrolling .hero-type b,
+.is-scrolling .section-title::after { animation-play-state: paused; }

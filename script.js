@@ -13,6 +13,17 @@ document.addEventListener("DOMContentLoaded", () => {
     ).matches;
     const saveData = navigator.connection && navigator.connection.saveData;
 
+    /* ---------- "ready" সিগন্যাল: পর্দা খুলতে শুরু করলে hero ঢোকা/টাইপিং শুরু ---------- */
+    const root = document.documentElement;
+    const readyCbs = [];
+    function fireReady() {
+        if (root.classList.contains("ready")) return;
+        root.classList.add("ready");
+        readyCbs.splice(0).forEach(fn => fn());
+    }
+    const onReady = fn =>
+        root.classList.contains("ready") ? fn() : readyCbs.push(fn);
+
     /* ---------- Preloader ---------- */
     const preloader = $("preloader");
     const loaderPct = $("loaderPct");
@@ -28,7 +39,8 @@ document.addEventListener("DOMContentLoaded", () => {
         clearInterval(pctTimer);
         if (loaderPct) loaderPct.textContent = "100%";
         setTimeout(() => preloader && preloader.classList.add("done"), 400);
-        setTimeout(() => preloader && preloader.remove(), 1300);
+        setTimeout(fireReady, 700);
+        setTimeout(() => preloader && preloader.remove(), 1700);
     }
     window.addEventListener("load", finishLoading);
     setTimeout(finishLoading, 2500);
@@ -38,6 +50,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const backToTop = $("backToTop");
     let docH = 0;
     let ticking = false;
+    const scrollHooks = []; /* নিচের Motion pack এখানে নিজের scroll কাজ জুড়ে দেয় (একই rAF) */
     const measure = () => {
         docH = document.documentElement.scrollHeight - window.innerHeight;
     };
@@ -49,7 +62,14 @@ document.addEventListener("DOMContentLoaded", () => {
             if (progressBar)
                 progressBar.style.transform =
                     "scaleX(" + (docH > 0 ? Math.min(y / docH, 1) : 0) + ")";
-            if (backToTop) backToTop.classList.toggle("show", y > 500);
+            if (backToTop) {
+                backToTop.classList.toggle("show", y > 500);
+                backToTop.style.setProperty(
+                    "--p",
+                    (docH > 0 ? Math.min((y / docH) * 100, 100) : 0).toFixed(0)
+                );
+            }
+            for (const hook of scrollHooks) hook(y);
             ticking = false;
         });
     }
@@ -217,7 +237,7 @@ document.addEventListener("DOMContentLoaded", () => {
     );
     document
         .querySelectorAll(
-            "#hero, .marquee, .section-title, .about-divider, .fs-flow, .fs-deco, .skill-card, .stat, .project-card.featured"
+            "#hero, .marquee, .section-title, .about-divider, .fs-flow, .code-card, .fs-deco, .skill-card, .stat, .project-card.featured"
         )
         .forEach(el => {
             el.classList.add("anim-gate");
@@ -326,7 +346,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (++frame <= totalFrames) requestAnimationFrame(scrambleFrame);
             else scrambleEl.textContent = finalText;
         }
-        setTimeout(scrambleFrame, 900);
+        onReady(() => setTimeout(scrambleFrame, 450));
     }
 
     /* ---------- Buttons: magnetic (desktop) + ripple ---------- */
@@ -551,4 +571,418 @@ document.addEventListener("DOMContentLoaded", () => {
         document.addEventListener("visibilitychange", sync);
         sync();
     }
+
+    /* ============================================================
+       v4 — Motion pack
+       নিয়ম: সব কিছু transform/translate/opacity (GPU), rAF throttled,
+       স্ক্রিনের বাইরে বা ট্যাব লুকালে বন্ধ। ফোন ধীর হলে নিচের FPS পাহারাদার
+       html এ .low-fx বসায় — তখন ভারী effect গুলো আপনাআপনি বন্ধ হয়।
+       ============================================================ */
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const mk = (tag, cls, parent) => {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        (parent || document.body).appendChild(e);
+        return e;
+    };
+    const lowEnd =
+        (navigator.deviceMemory && navigator.deviceMemory <= 2) ||
+        (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2);
+    if (lowEnd || saveData) root.classList.add("low-fx");
+
+    /* ---------- ০) স্ক্রল চলার সময় শোভাবর্ধক infinite animation থামে ----------
+       (ভাসমান চিহ্ন, ঘুরন্ত বর্ডার ইত্যাদি) — স্ক্রল থামলে ১৬০ms পরে আবার চলে।
+       এতে স্ক্রলের সময় GPU/CPU শুধু আসল কাজটাই করে → ফোনে মসৃণ। */
+    let scrollIdleT = 0;
+    scrollHooks.push(() => {
+        root.classList.add("is-scrolling");
+        clearTimeout(scrollIdleT);
+        scrollIdleT = setTimeout(() => root.classList.remove("is-scrolling"), 160);
+    });
+
+    /* ---------- ১) FPS পাহারাদার: ধীর হলে .low-fx ---------- */
+    function probeFps(ms, minFps) {
+        let t0 = 0,
+            frames = 0;
+        (function f(t) {
+            if (document.hidden) return; // ট্যাব লুকানো — মাপা বাতিল
+            if (!t0) t0 = t;
+            frames++;
+            if (t - t0 < ms) return requestAnimationFrame(f);
+            if (frames / ((t - t0) / 1000) < minFps)
+                root.classList.add("low-fx");
+        })(performance.now());
+    }
+    onReady(() => setTimeout(() => probeFps(2000, 34), 2600)); /* hero ঢোকা শেষ হওয়ার পর মাপি */
+    let scrollProbed = false;
+    scrollHooks.push(y => {
+        if (scrollProbed || y < 250) return;
+        scrollProbed = true;
+        probeFps(1400, 30);
+    });
+
+    /* ---------- ২) Hero টাইপ করা লাইন ---------- */
+    const typedEl = $("typedText");
+    if (typedEl && hero && !reduceMotion) {
+        const words = [
+            "pixel-perfect interfaces",
+            "Node.js REST APIs",
+            "MongoDB-backed apps",
+            "installable PWAs",
+            "everything from my phone"
+        ];
+        let wi = 0,
+            ci = words[0].length,
+            erasing = true;
+        const step = () => {
+            if (document.hidden || !hero.classList.contains("in-view")) {
+                setTimeout(step, 600);
+                return;
+            }
+            if (erasing) {
+                typedEl.textContent = words[wi].slice(0, --ci);
+                if (ci <= 0) {
+                    erasing = false;
+                    wi = (wi + 1) % words.length;
+                    setTimeout(step, 320);
+                } else setTimeout(step, 30);
+            } else {
+                typedEl.textContent = words[wi].slice(0, ++ci);
+                if (ci >= words[wi].length) {
+                    erasing = true;
+                    setTimeout(step, 1900);
+                } else setTimeout(step, 60);
+            }
+        };
+        onReady(() => setTimeout(step, 2400));
+    }
+
+    /* ---------- ৩) Nav: স্ক্রল ডাউনে লুকায়, আপে দেখায় + চলন্ত underline ---------- */
+    const navEl = $("nav");
+    if (navEl) {
+        let lastY = window.scrollY;
+        scrollHooks.push(y => {
+            const dy = y - lastY;
+            if (Math.abs(dy) > 6) {
+                const menuOpen = navLinks && navLinks.classList.contains("open");
+                navEl.classList.toggle(
+                    "nav-hide",
+                    dy > 0 && y > 320 && !menuOpen
+                );
+                lastY = y;
+            }
+            navEl.classList.toggle("nav-solid", y > 40);
+        });
+        navEl.addEventListener("focusin", () =>
+            navEl.classList.remove("nav-hide")
+        );
+    }
+    if (navLinks && navAnchors.length) {
+        const pill = mk("span", "nav-pill", navLinks);
+        root.classList.add("has-pill");
+        let hovering = null;
+        const place = el => {
+            if (!el || window.innerWidth <= 768) {
+                pill.style.opacity = "0";
+                return;
+            }
+            pill.style.opacity = "1";
+            pill.style.transform =
+                "translateX(" + el.offsetLeft + "px) scaleX(" + el.offsetWidth + ")";
+        };
+        const activeLink = () =>
+            navLinks.querySelector("a.active") || navAnchors[0];
+        const sync = () => place(hovering || activeLink());
+        navLinks.querySelectorAll("a").forEach(a => {
+            a.addEventListener("mouseenter", () => {
+                hovering = a;
+                sync();
+            });
+            a.addEventListener("focus", () => {
+                hovering = a;
+                sync();
+            });
+        });
+        navLinks.addEventListener("mouseleave", () => {
+            hovering = null;
+            sync();
+        });
+        new MutationObserver(sync).observe(navLinks, {
+            attributes: true,
+            attributeFilter: ["class"],
+            subtree: true
+        });
+        window.addEventListener("resize", sync);
+        window.addEventListener("load", sync);
+        if (document.fonts && document.fonts.ready)
+            document.fonts.ready.then(sync);
+        sync();
+    }
+
+    /* ---------- ৪) Hero: স্ক্রলে হালকা parallax (ফোনে অর্ধেক) ---------- */
+    const heroContent = document.querySelector(".hero-content");
+    const heroImage = document.querySelector(".hero-image");
+    if (heroContent && heroImage && !reduceMotion) {
+        const k = isTouch ? 0.5 : 1;
+        scrollHooks.push(y => {
+            if (y > window.innerHeight * 1.1) return;
+            heroContent.style.translate = "0 " + (y * -0.08 * k).toFixed(1) + "px";
+            heroImage.style.translate = "0 " + (y * 0.07 * k).toFixed(1) + "px";
+        });
+    }
+
+    /* ---------- ৫) Marquee: স্ক্রলের গতিতে হেলে যায় ---------- */
+    const marqueeEl = document.querySelector(".marquee");
+    if (marqueeEl && !reduceMotion) {
+        let skew = 0,
+            target = 0,
+            lastSY = window.scrollY,
+            running = false,
+            visible = false;
+        new IntersectionObserver(en => {
+            visible = en[0].isIntersecting;
+        }).observe(marqueeEl);
+        const stepSkew = () => {
+            skew += (target - skew) * 0.14;
+            target *= 0.9;
+            marqueeEl.style.transform = "skewX(" + (-skew).toFixed(2) + "deg)";
+            if (Math.abs(skew) > 0.03 || Math.abs(target) > 0.03)
+                requestAnimationFrame(stepSkew);
+            else {
+                running = false;
+                marqueeEl.style.transform = "";
+            }
+        };
+        scrollHooks.push(y => {
+            const v = y - lastSY;
+            lastSY = y;
+            if (!visible || root.classList.contains("low-fx")) return;
+            target = clamp(v * 0.3, -9, 9);
+            if (!running) {
+                running = true;
+                requestAnimationFrame(stepSkew);
+            }
+        });
+    }
+
+    /* ---------- ৬) ভাসমান কোড চিহ্ন (ব্যাকগ্রাউন্ড) ---------- */
+    if (!reduceMotion) {
+        const box = document.createElement("div");
+        box.className = "float-syms";
+        box.setAttribute("aria-hidden", "true");
+        const syms = ["{ }", "</>", "( )", "=>", "[ ]", "&&", "#", "//", "<div>", "API", "JS", "0x", "++", "${}"];
+        const cols = ["#ff7a3d", "#ffb347", "#ff5a4f", "#7c8cff"];
+        const n = window.innerWidth < 768 ? 6 : 10;
+        for (let i = 0; i < n; i++) {
+            const e = document.createElement("span");
+            e.textContent = syms[i % syms.length];
+            e.style.cssText =
+                "--x:" + (4 + Math.random() * 92).toFixed(1) + "%;" +
+                "--fs:" + (14 + Math.random() * 18).toFixed(0) + "px;" +
+                "--c:" + cols[i % cols.length] + ";" +
+                "--o:" + (0.06 + Math.random() * 0.09).toFixed(2) + ";" +
+                "--d:" + (20 + Math.random() * 18).toFixed(1) + "s;" +
+                "--dl:-" + (Math.random() * 30).toFixed(1) + "s;" +
+                "--sx:" + (Math.random() * 120 - 60).toFixed(0) + "px;" +
+                "--r:" + (Math.random() * 120 - 60).toFixed(0) + "deg";
+            box.appendChild(e);
+        }
+        document.body.prepend(box);
+    }
+
+    /* ---------- ৭) Cursor dot + ring + লেজ + কার্ডে স্পটলাইট (শুধু মাউস) ---------- */
+    if (!isTouch && !reduceMotion) {
+        const dot = mk("div", "cur-dot");
+        const ring = mk("div", "cur-ring");
+        const trailBox = mk("div", "cur-trail");
+        const trail = [];
+        for (let i = 0; i < 6; i++)
+            trail.push({ el: mk("i", "", trailBox), x: 0, y: 0 });
+        let tx = 0,
+            ty = 0,
+            rx = 0,
+            ry = 0,
+            first = true,
+            running = false,
+            dirty = false,
+            spotEl = null;
+        const loop = () => {
+            rx += (tx - rx) * 0.2;
+            ry += (ty - ry) * 0.2;
+            ring.style.translate = rx.toFixed(1) + "px " + ry.toFixed(1) + "px";
+            let busy = Math.abs(tx - rx) > 0.3 || Math.abs(ty - ry) > 0.3;
+            if (!root.classList.contains("low-fx")) {
+                let px = tx,
+                    py = ty;
+                for (const t of trail) {
+                    t.x += (px - t.x) * 0.35;
+                    t.y += (py - t.y) * 0.35;
+                    t.el.style.translate = t.x.toFixed(1) + "px " + t.y.toFixed(1) + "px";
+                    if (Math.abs(px - t.x) > 0.3 || Math.abs(py - t.y) > 0.3)
+                        busy = true;
+                    px = t.x;
+                    py = t.y;
+                }
+            }
+            if (dirty && spotEl) {
+                const r = spotEl.getBoundingClientRect();
+                spotEl.style.setProperty("--mx", (tx - r.left).toFixed(0) + "px");
+                spotEl.style.setProperty("--my", (ty - r.top).toFixed(0) + "px");
+            }
+            dirty = false;
+            if (busy) requestAnimationFrame(loop);
+            else running = false;
+        };
+        window.addEventListener(
+            "pointermove",
+            e => {
+                if (e.pointerType !== "mouse") return;
+                tx = e.clientX;
+                ty = e.clientY;
+                dot.style.translate = tx + "px " + ty + "px";
+                if (first) {
+                    first = false;
+                    rx = tx;
+                    ry = ty;
+                    trail.forEach(t => {
+                        t.x = tx;
+                        t.y = ty;
+                    });
+                }
+                root.classList.add("cursor-on");
+                dirty = true;
+                if (!running) {
+                    running = true;
+                    requestAnimationFrame(loop);
+                }
+            },
+            { passive: true }
+        );
+        document.addEventListener(
+            "pointerover",
+            e => {
+                if (e.pointerType !== "mouse") return;
+                const hot = e.target.closest("a, button, .phone, .zoom-chip");
+                const card = !hot && e.target.closest(".project-card, .skill-card, .stat, .code-card");
+                ring.classList.toggle("hot", !!hot);
+                ring.classList.toggle("card", !!card);
+                const next = e.target.closest(".skill-card, .stat");
+                if (spotEl && spotEl !== next) {
+                    spotEl.style.setProperty("--mx", "-999px");
+                    spotEl.style.setProperty("--my", "-999px");
+                }
+                spotEl = next;
+            },
+            { passive: true }
+        );
+        document.addEventListener("pointerdown", () => ring.classList.add("down"), { passive: true });
+        document.addEventListener("pointerup", () => ring.classList.remove("down"), { passive: true });
+        root.addEventListener("mouseleave", () => root.classList.remove("cursor-on"));
+        root.addEventListener("mouseenter", () => !first && root.classList.add("cursor-on"));
+
+        /* ম্যাগনেটিক সোশ্যাল আইকন (translate প্রপার্টি — hover এর transform এর সাথে সংঘর্ষ নেই) */
+        document.querySelectorAll(".social-links a, #backToTop").forEach(el => {
+            el.addEventListener("mousemove", e => {
+                const r = el.getBoundingClientRect();
+                el.style.translate =
+                    (e.clientX - r.left - r.width / 2) * 0.35 + "px " +
+                    (e.clientY - r.top - r.height / 2) * 0.35 + "px";
+            });
+            el.addEventListener("mouseleave", () => (el.style.translate = ""));
+        });
+    }
+
+    /* ---------- ৮) ডান পাশের section dots ---------- */
+    {
+        const items = [
+            ["home", "Home"],
+            ["about", "About"],
+            ["skills", "Skills"],
+            ["fullstack", "Full Stack"],
+            ["collaborations", "Collaborations"],
+            ["projects", "Projects"]
+        ];
+        const wrap = mk("nav", "side-dots");
+        wrap.setAttribute("aria-label", "Sections");
+        const links = {};
+        items.forEach(([id, label]) => {
+            const a = mk("a", "", wrap);
+            a.href = "#" + id;
+            a.dataset.label = label;
+            a.setAttribute("aria-label", label);
+            links[id] = a;
+        });
+        const dotObs = new IntersectionObserver(
+            entries =>
+                entries.forEach(en => {
+                    if (!en.isIntersecting) return;
+                    Object.keys(links).forEach(k =>
+                        links[k].classList.toggle("active", k === en.target.id)
+                    );
+                }),
+            { rootMargin: "-45% 0px -50% 0px" }
+        );
+        items.forEach(([id]) => {
+            const sec = $(id);
+            if (sec) dotObs.observe(sec);
+        });
+    }
+
+    /* ---------- ৯) ফোন: Android এ ফোন কাত করলে hero ছবি নড়ে ---------- */
+    if (
+        isTouch &&
+        !reduceMotion &&
+        hero &&
+        "DeviceOrientationEvent" in window &&
+        typeof DeviceOrientationEvent.requestPermission !== "function"
+    ) {
+        const st = document.querySelector(".hero-stage");
+        let raf = 0,
+            gx = 0,
+            gy = 0;
+        window.addEventListener(
+            "deviceorientation",
+            e => {
+                if (!st || e.gamma == null) return;
+                if (root.classList.contains("low-fx") || !hero.classList.contains("in-view")) return;
+                gx = clamp(e.gamma / 35, -0.5, 0.5);
+                gy = clamp(((e.beta || 0) - 55) / 70, -0.5, 0.5);
+                if (raf) return;
+                raf = requestAnimationFrame(() => {
+                    st.style.setProperty("--px", gx.toFixed(3));
+                    st.style.setProperty("--py", gy.toFixed(3));
+                    raf = 0;
+                });
+            },
+            { passive: true }
+        );
+    }
+
+    /* ---------- ১০) অন্য পেজে যাওয়ার সময় পর্দা ---------- */
+    if (!reduceMotion) {
+        const veil = mk("div", "page-veil");
+        veil.setAttribute("aria-hidden", "true");
+        document.addEventListener("click", e => {
+            const a = e.target.closest("a[href]");
+            if (!a || e.defaultPrevented) return;
+            const href = a.getAttribute("href");
+            if (
+                !href ||
+                href.startsWith("#") ||
+                a.target === "_blank" ||
+                a.hasAttribute("download") ||
+                e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+                e.button !== 0 ||
+                a.origin !== location.origin
+            )
+                return;
+            e.preventDefault();
+            veil.classList.add("on");
+            setTimeout(() => (location.href = a.href), 430);
+        });
+        window.addEventListener("pageshow", e => {
+            if (e.persisted) veil.classList.remove("on");
+        });
+    }
+
 });

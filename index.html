@@ -9,6 +9,13 @@
         />
         <title>My Portfolio</title>
         <meta name="theme-color" content="#0a0d22" />
+        <!-- JS চালু থাকলে .js বসে (hero ঢোকার animation এর জন্য); ৪ সেকেন্ডে .ready না এলেও যেন কিছু লুকিয়ে না থাকে -->
+        <script>
+            document.documentElement.classList.add("js");
+            setTimeout(function () {
+                document.documentElement.classList.add("ready");
+            }, 4000);
+        </script>
         <link rel="icon" type="image/png" href="https://res.cloudinary.com/khvkgpxq/image/upload/v1791965885/badge-logo-320.png" />
         <link
             rel="preload"
@@ -108,7 +115,7 @@
         <section id="home">
             <section id="hero">
                 <canvas id="particles"></canvas>
-                <div class="hero-content reveal-left">
+                <div class="hero-content hero-stagger">
                     <p class="hero-eyebrow">
                         <span class="dot-blink"></span> Available for new
                         projects
@@ -126,6 +133,11 @@
                             >Developer</span
                         >
                     </h1>
+                    <div class="hero-type" aria-live="off">
+                        <span class="ht-label">I build</span>
+                        <b id="typedText">pixel-perfect interfaces</b>
+                        <span class="caret" aria-hidden="true"></span>
+                    </div>
                     <p>
                         Building complete web apps — from pixel-perfect interfaces
                         to Node.js APIs, databases and mail services.
@@ -140,7 +152,7 @@
                     </div>
                 </div>
 
-                <div class="hero-image reveal-right">
+                <div class="hero-image">
                     <div class="hero-stage">
                         <div class="aurora-ring" aria-hidden="true"></div>
                         <div class="sparkles" aria-hidden="true">
