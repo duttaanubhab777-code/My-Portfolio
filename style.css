@@ -2923,3 +2923,49 @@ footer::before { animation: gradientMove 6s linear infinite; opacity: 0.8; }
 .is-scrolling .nav-pill,
 .is-scrolling .hero-type b,
 .is-scrolling .section-title::after { animation-play-state: paused; }
+
+
+/* ============================================================
+   v5 — Enhanced Spring Motion & Post-Build Scroll Polish
+   GPU-only transforms & opacity for 60fps on mobile + desktop.
+   ============================================================ */
+.project-card,
+.skill-card,
+.stat,
+.code-card {
+    transition:
+        transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.3s ease;
+}
+
+.section-title,
+.about-stats,
+.skills-container,
+.fs-flow {
+    transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-glow,
+.btn-outline,
+.project-links a,
+.more-btn {
+    transition:
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.28s ease,
+        color 0.28s ease;
+}
+
+.fs-node {
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) {
+    .fs-node:hover {
+        transform: translateY(-5px);
+    }
+    .stat:hover {
+        transform: translateY(-5px) scale(1.02);
+        box-shadow: 0 16px 34px rgba(255, 122, 61, 0.16);
+    }
+}

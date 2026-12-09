@@ -1,0 +1,408 @@
+/* ============================================================
+   Self-Building Portfolio Engine — Stylesheet (Desktop + Mobile)
+   GPU-composited only (transform: translate3d / scale / opacity).
+   Zero layout thrashing, zero pointer-event blocking.
+   ============================================================ */
+
+/* ---------- Global Stage Overlay ---------- */
+#sb-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 4500;
+    pointer-events: none;
+    overflow: hidden;
+    contain: strict;
+}
+
+/* ---------- Multiplayer Builder Cursors ---------- */
+.sb-cur {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 4520;
+    opacity: 0;
+    will-change: transform, opacity;
+    transform: translate3d(-120px, -120px, 0);
+    pointer-events: none;
+    contain: layout style;
+}
+
+.sb-cur-inner {
+    position: relative;
+    display: inline-flex;
+    align-items: flex-start;
+    transform-origin: 2px 2px;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sb-cur.clicking .sb-cur-inner {
+    transform: scale(0.82) rotate(-4deg);
+}
+
+.sb-cur.dragging .sb-cur-inner {
+    transform: scale(0.94) rotate(-8deg);
+}
+
+.sb-cur svg {
+    display: block;
+    width: 19px;
+    height: 23px;
+    overflow: visible;
+    flex-shrink: 0;
+}
+
+.sb-tag {
+    position: absolute;
+    left: 14px;
+    top: 15px;
+    padding: 2.5px 7px;
+    border-radius: 6px;
+    border-top-left-radius: 2px;
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.25px;
+    line-height: 1.25;
+    white-space: nowrap;
+    color: var(--sb-ink, #0a0d22);
+    background: var(--sb-c, #ff7a3d);
+    box-shadow:
+        0 4px 12px rgba(0, 0, 0, 0.38),
+        0 0 0 1px rgba(255, 255, 255, 0.18);
+    transform: translateZ(0);
+}
+
+/* ---------- Live Wireframe / Selection Bounding Boxes ---------- */
+.sb-box {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 4510;
+    width: 100px;
+    height: 100px;
+    border-radius: 10px;
+    border: 1.5px solid var(--sb-c, #ff7a3d);
+    background: rgba(255, 122, 61, 0.055);
+    opacity: 0;
+    transform-origin: 0 0;
+    will-change: transform, opacity;
+    pointer-events: none;
+    box-sizing: border-box;
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+        0 0 20px rgba(255, 122, 61, 0.12);
+}
+
+.sb-box::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 7px;
+    border: 1px dashed rgba(255, 255, 255, 0.16);
+    pointer-events: none;
+}
+
+/* 4 Figma-style corner resize handles */
+.sb-h {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: #ffffff;
+    border: 1.5px solid var(--sb-c, #ff7a3d);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.sb-h.tl { left: -4px; top: -4px; }
+.sb-h.tr { right: -4px; top: -4px; }
+.sb-h.bl { left: -4px; bottom: -4px; }
+.sb-h.br { right: -4px; bottom: -4px; }
+
+/* Live pixel dimension badge */
+.sb-dim {
+    position: absolute;
+    left: 50%;
+    bottom: -22px;
+    transform: translateX(-50%);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: var(--sb-ink, #0a0d22);
+    background: var(--sb-c, #ff7a3d);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- Click Ripples ---------- */
+.sb-rip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 4515;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border-radius: 50%;
+    border: 2px solid var(--sb-c, #ffb347);
+    opacity: 0;
+    transform: translate3d(-999px, -999px, 0) scale(0.2);
+    will-change: transform, opacity;
+    pointer-events: none;
+}
+
+.sb-rip.pop {
+    animation: sbRipPop 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes sbRipPop {
+    0% {
+        opacity: 0.9;
+        transform: translate3d(var(--rx), var(--ry), 0) scale(0.25);
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(var(--rx), var(--ry), 0) scale(2.35);
+    }
+}
+
+/* ---------- Smart Snap Alignment Guides ---------- */
+.sb-guide {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 4505;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+    transition: opacity 0.22s ease;
+}
+
+.sb-guide.h {
+    width: 100vw;
+    height: 1px;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 179, 71, 0.55) 20%,
+        rgba(255, 122, 61, 0.7) 50%,
+        rgba(255, 179, 71, 0.55) 80%,
+        transparent
+    );
+}
+
+.sb-guide.v {
+    width: 1px;
+    height: 100vh;
+    background: linear-gradient(
+        180deg,
+        transparent,
+        rgba(124, 140, 255, 0.5) 20%,
+        rgba(255, 122, 61, 0.65) 50%,
+        rgba(124, 140, 255, 0.5) 80%,
+        transparent
+    );
+}
+
+.sb-guide.on {
+    opacity: 0.72;
+}
+
+/* ---------- Subtle Live Build HUD Pill ---------- */
+.sb-hud {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 4530;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(12, 16, 42, 0.88);
+    border: 1px solid rgba(255, 179, 71, 0.34);
+    box-shadow:
+        0 10px 28px rgba(0, 0, 0, 0.42),
+        0 0 18px rgba(255, 122, 61, 0.14);
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #e8eaff;
+    letter-spacing: 0.2px;
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.95);
+    transition:
+        opacity 0.32s ease,
+        transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.sb-hud.show {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+}
+
+.sb-hud-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff7a3d;
+    box-shadow: 0 0 10px #ff7a3d;
+    animation: sbHudPulse 1s ease-in-out infinite;
+    flex-shrink: 0;
+}
+
+.sb-hud.done .sb-hud-dot {
+    background: #34d399;
+    box-shadow: 0 0 10px #34d399;
+    animation: none;
+}
+
+.sb-hud-bar {
+    width: 44px;
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.sb-hud-bar i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #ff7a3d, #ffb347, #34d399);
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+    will-change: transform;
+}
+
+@keyframes sbHudPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.72); }
+}
+
+/* ---------- Target Element Construction States ---------- */
+.sb-enabled .sb-target.sb-pending {
+    opacity: 0 !important;
+    transform: translate3d(var(--sb-dx, 0px), var(--sb-dy, 22px), 0)
+        scale(var(--sb-sc, 0.94)) !important;
+    transition: none !important;
+    animation: none !important;
+}
+
+.sb-enabled .sb-target.sb-drafting {
+    opacity: 0.24 !important;
+    transform: translate3d(
+            calc(var(--sb-dx, 0px) * 0.35),
+            calc(var(--sb-dy, 22px) * 0.35),
+            0
+        )
+        scale(0.98) !important;
+    transition:
+        opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.42s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    animation: none !important;
+}
+
+.sb-enabled .sb-target.sb-built:not(.sb-settled) {
+    opacity: 1;
+    transform: none;
+    transition:
+        opacity 0.56s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.66s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Once settled (after lock-in completes), hand transform/hover control back cleanly */
+.sb-enabled .sb-target.sb-built.sb-settled {
+    opacity: 1;
+}
+
+/* Override default CSS entrance on hero/contact while Self-Builder controls them */
+.sb-enabled.ready .hero-stagger > .sb-target,
+.sb-enabled .rise.sb-target,
+.sb-enabled form > .sb-target,
+.sb-enabled .steps li.sb-target {
+    animation: none !important;
+}
+
+/* Ensure .hero-stage & .hero-stagger become layout-visible once ready so builder animates them */
+.sb-enabled.ready .hero-stage.sb-target,
+.sb-enabled.ready .hero-stagger > .sb-target {
+    visibility: visible !important;
+}
+
+/* Tactile lock-in ring flash when a cursor snaps an element into place */
+.sb-lock-flash {
+    animation: sbLockFlash 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes sbLockFlash {
+    0% {
+        outline: 1.5px solid rgba(255, 179, 71, 0.78);
+        outline-offset: 4px;
+    }
+    100% {
+        outline: 1.5px solid rgba(255, 179, 71, 0);
+        outline-offset: 10px;
+    }
+}
+
+/* ---------- Mobile Tuning (Compact, Crisp, Zero Clutter) ---------- */
+@media (max-width: 768px) {
+    .sb-cur svg {
+        width: 15px;
+        height: 18px;
+    }
+    .sb-tag {
+        left: 11px;
+        top: 12px;
+        font-size: 9px;
+        padding: 2px 5.5px;
+        border-radius: 5px;
+    }
+    .sb-h {
+        width: 5px;
+        height: 5px;
+    }
+    .sb-h.tl { left: -3px; top: -3px; }
+    .sb-h.tr { right: -3px; top: -3px; }
+    .sb-h.bl { left: -3px; bottom: -3px; }
+    .sb-h.br { right: -3px; bottom: -3px; }
+    .sb-dim {
+        font-size: 9px;
+        bottom: -19px;
+        padding: 1.5px 5px;
+    }
+    .sb-hud {
+        left: 12px;
+        bottom: 12px;
+        font-size: 10.5px;
+        padding: 6px 10px;
+        gap: 7px;
+    }
+    .sb-hud-bar {
+        width: 34px;
+    }
+}
+
+/* ---------- Low-FX & Reduced Motion Safety ---------- */
+.low-fx .sb-guide {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #sb-stage,
+    .sb-hud {
+        display: none !important;
+    }
+    .sb-enabled .sb-target.sb-pending,
+    .sb-enabled .sb-target.sb-drafting {
+        opacity: 1 !important;
+        transform: none !important;
+        visibility: visible !important;
+    }
+}

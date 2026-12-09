@@ -20,6 +20,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (root.classList.contains("ready")) return;
         root.classList.add("ready");
         readyCbs.splice(0).forEach(fn => fn());
+        if (window.SelfBuilder && typeof window.SelfBuilder.startHero === "function") {
+            window.SelfBuilder.startHero();
+        }
     }
     const onReady = fn =>
         root.classList.contains("ready") ? fn() : readyCbs.push(fn);
@@ -260,7 +263,11 @@ document.addEventListener("DOMContentLoaded", () => {
         .querySelectorAll(
             ".reveal-up, .reveal-left, .reveal-right, .reveal-zoom, .reveal-pop"
         )
-        .forEach(el => revealObserver.observe(el));
+        .forEach(el => {
+            if (!el.classList.contains("sb-target")) {
+                revealObserver.observe(el);
+            }
+        });
 
     /* ---------- Count-up helper (rAF, ease-out) ---------- */
     function countUp(target, duration, onUpdate) {
@@ -280,20 +287,31 @@ document.addEventListener("DOMContentLoaded", () => {
             0;
         const label = ring.querySelector("span");
         ring.style.setProperty("--pct", 0);
-        const ringObserver = new IntersectionObserver(
-            entries => {
-                entries.forEach(entry => {
-                    if (!entry.isIntersecting) return;
-                    ringObserver.unobserve(entry.target);
-                    countUp(target, 1100, v => {
-                        ring.style.setProperty("--pct", v);
-                        if (label) label.textContent = v + "%";
+        let ringDone = false;
+        const runRing = () => {
+            if (ringDone) return;
+            ringDone = true;
+            countUp(target, 1100, v => {
+                ring.style.setProperty("--pct", v);
+                if (label) label.textContent = v + "%";
+            });
+        };
+        const parentCard = ring.closest(".sb-target");
+        if (parentCard && !parentCard.classList.contains("sb-built")) {
+            parentCard.addEventListener("sb:built", runRing, { once: true });
+        } else {
+            const ringObserver = new IntersectionObserver(
+                entries => {
+                    entries.forEach(entry => {
+                        if (!entry.isIntersecting) return;
+                        ringObserver.unobserve(entry.target);
+                        runRing();
                     });
-                });
-            },
-            { threshold: 0.4 }
-        );
-        ringObserver.observe(ring);
+                },
+                { threshold: 0.4 }
+            );
+            ringObserver.observe(ring);
+        }
     });
 
     /* ---------- About stats (PROJECTS ডাটা থেকে অটো হিসাব) ---------- */
@@ -320,9 +338,22 @@ document.addEventListener("DOMContentLoaded", () => {
         },
         { threshold: 0.6 }
     );
-    document
-        .querySelectorAll("[data-stat]")
-        .forEach(el => statObserver.observe(el));
+    document.querySelectorAll("[data-stat]").forEach(el => {
+        const statCard = el.closest(".sb-target");
+        if (statCard && !statCard.classList.contains("sb-built")) {
+            statCard.addEventListener(
+                "sb:built",
+                () => {
+                    countUp(parseInt(el.dataset.count) || 0, 1200, v => {
+                        el.textContent = v;
+                    });
+                },
+                { once: true }
+            );
+        } else {
+            statObserver.observe(el);
+        }
+    });
 
     /* ---------- Hero word scramble ---------- */
     const scrambleEl = $("scrambleWord");

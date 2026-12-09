@@ -13,6 +13,7 @@
             rel="stylesheet"
         />
 
+        <link rel="stylesheet" href="builder.css" />
         <style>
             /* ============================================================
            Contact page — calm & easy on the eyes
@@ -1208,6 +1209,20 @@
             }
             @keyframes burst { to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0); opacity: 0; } }
             @media (max-width: 480px) { .deco i:nth-child(1), .deco i:nth-child(3) { width: 80px; height: 80px; } }
+
+            .page-veil {
+                position: fixed;
+                inset: 0;
+                z-index: 5000;
+                translate: 0 100%;
+                background: linear-gradient(135deg, #1b2144, #0a0d22 45%, #a22d1c);
+                transition: translate 0.48s cubic-bezier(0.7, 0, 0.2, 1);
+                pointer-events: none;
+            }
+            .page-veil.on {
+                translate: 0 0;
+                pointer-events: auto;
+            }
         </style>
     </head>
     <body>
@@ -1931,5 +1946,28 @@
                 }, { passive: true });
             })();
         </script>
+        <script>
+            /* smooth page transition veil back to index.html */
+            (function () {
+                if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+                var veil = document.createElement("div");
+                veil.className = "page-veil";
+                veil.setAttribute("aria-hidden", "true");
+                document.body.appendChild(veil);
+                document.addEventListener("click", function (e) {
+                    var a = e.target.closest("a[href]");
+                    if (!a || e.defaultPrevented) return;
+                    var href = a.getAttribute("href");
+                    if (!href || href.startsWith("#") || a.target === "_blank" || a.origin !== location.origin) return;
+                    e.preventDefault();
+                    veil.classList.add("on");
+                    setTimeout(function () { location.href = a.href; }, 420);
+                });
+                window.addEventListener("pageshow", function (e) {
+                    if (e.persisted) veil.classList.remove("on");
+                });
+            })();
+        </script>
+        <script src="builder.js"></script>
     </body>
 </html>
